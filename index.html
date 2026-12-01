@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>기관 이용 현황 분석 대시보드</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f6f7;--card:#fff;--ink:#14232b;--mut:#5b6c75;--line:#d6dee2;--a:#0e7c72;--b:#c27a12;--c:#3b5b9c;--bad:#b42318;--soft:#e6f2f0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a1f;--card:#16252c;--ink:#e6eef1;--mut:#93a6af;--line:#2a3d46;--a:#37b5a8;--b:#e3a23c;--c:#7d9ee0;--bad:#f0877c;--soft:#173a37;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a1f;--card:#16252c;--ink:#e6eef1;--mut:#93a6af;--line:#2a3d46;--a:#37b5a8;--b:#e3a23c;--c:#7d9ee0;--bad:#f0877c;--soft:#173a37;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;line-height:1.6;font-size:15px}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}
+h2{font-size:18px;margin:34px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--a)}
+.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+button,select,label.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button.pri,label.pri{background:var(--a);border-color:var(--a);color:#fff}
+button:focus-visible,select:focus-visible,label.btn:focus-within{outline:3px solid var(--c);outline-offset:2px}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:26px;text-align:center;color:var(--mut);background:var(--card)}
+#drop.on{border-color:var(--a);background:var(--soft)}
+.filters{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
+.filters span{color:var(--mut);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.kpi .l{color:var(--mut);font-size:13px}
+.up{color:var(--a)}.dn{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.ch{position:relative;height:300px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500}
+ul.ins{margin:0;padding-left:20px}ul.ins li{margin:8px 0;max-width:72ch}
+.note{color:var(--mut);font-size:13px;margin-top:8px}
+.tag{display:inline-block;padding:0 8px;border-radius:10px;background:var(--soft);font-size:12px}
+.hid{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>기관 이용 현황 분석 대시보드</h1>
+<p class="sub">기관코드·기준월·이용자수·일평균이용·만족도 CSV를 올리면 기초분석, 차트, 해석 문장이 자동으로 만들어집니다. 파일은 브라우저 안에서만 처리되며 어디에도 전송되지 않습니다.</p>
+
+<div id="drop">
+  CSV 파일을 여기로 끌어다 놓거나 아래 버튼으로 선택하세요
+  <div class="bar" style="justify-content:center">
+    <label class="btn pri">CSV 파일 선택<input id="file" type="file" accept=".csv,text/csv,.txt" class="hid"></label>
+    <button id="sample">예시 데이터로 먼저 보기</button>
+  </div>
+  <div class="note">열 순서: 기관코드, 기준월(예: Jan-25), 이용자수, 일평균이용, 만족도</div>
+</div>
+
+<div id="app" class="hid">
+  <div class="filters bar">
+    <span>기간</span><select id="f1"></select><span>~</span><select id="f2"></select>
+    <span>기관</span><select id="fi"></select>
+  </div>
+
+  <h2>핵심 해석</h2>
+  <div class="card"><ul class="ins" id="ins"></ul><div class="note">해석은 선택한 필터 기준으로 자동 계산한 결과이며, 상관관계는 인과관계를 뜻하지 않습니다.</div></div>
+
+  <h2>주요 지표</h2>
+  <div class="kpis" id="kpis"></div>
+
+  <h2>월별 추이</h2>
+  <div class="grid2">
+    <div class="card"><b>총 이용자수와 만족도</b><div class="ch"><canvas id="c1"></canvas></div></div>
+    <div class="card"><b>기관 평균 일평균이용</b><div class="ch"><canvas id="c2"></canvas></div></div>
+  </div>
+
+  <h2>기관 비교</h2>
+  <div class="bar"><span>지표</span><select id="rm"><option value="u">이용자수</option><option value="d">일평균이용</option><option value="s">만족도</option></select>
+  <span>정렬</span><select id="ro"><option value="top">상위 10</option><option value="bot">하위 10</option></select></div>
+  <div class="grid2">
+    <div class="card"><b id="rt"></b><div class="ch"><canvas id="c3"></canvas></div></div>
+    <div class="card"><b>규모 vs 만족도 (원 크기 = 일평균이용)</b><div class="ch"><canvas id="c4"></canvas></div></div>
+  </div>
+
+  <h2>지표 간 관계</h2>
+  <div class="card tw"><table id="cor"></table></div>
+
+  <h2>기초 통계와 데이터 점검</h2>
+  <div class="grid2">
+    <div class="card tw"><b>기술통계 (기관×월 단위)</b><table id="st"></table></div>
+    <div class="card"><b>데이터 점검</b><ul class="ins" id="qa"></ul></div>
+  </div>
+</div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),fmt=(n,d=0)=>isFinite(n)?n.toLocaleString('ko-KR',{maximumFractionDigits:d,minimumFractionDigits:d}):'-';
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+let ROWS=[],QA={},charts={},months=[];
+
+function pm(s){s=(s||'').trim();let m;
+ if(m=s.match(/^([A-Za-z]{3})[A-Za-z]*[-\s\/](\d{2,4})$/)){const y=+m[2];return (y<100?2000+y:y)+'-'+String(MON[m[1].toLowerCase()]||0).padStart(2,'0')}
+ if(m=s.match(/^(\d{4})\D*(\d{1,2})/))return m[1]+'-'+String(+m[2]).padStart(2,'0');
+ if(m=s.match(/^(\d{4})(\d{2})$/))return m[1]+'-'+m[2];return null}
+const num=v=>{v=(v||'').replace(/[",\s]/g,'');return v===''?NaN:+v};
+
+function load(text){
+ text=text.replace(/^\uFEFF/,'');const sep=text.indexOf(',')<0&&text.indexOf('\t')>=0?'\t':',';
+ const lines=text.split(/\r?\n/).filter(l=>l.trim());if(lines.length<2){alert('데이터 행이 없습니다.');return}
+ const head=lines[0].split(sep).map(x=>x.replace(/"/g,'').trim());
+ const idx=[0,1,2,3,4];['기관','기준월|월|month','이용자|users','일평균|daily','만족|sat'].forEach((p,i)=>{const k=head.findIndex(h=>new RegExp(p,'i').test(h));if(k>=0)idx[i]=k});
+ let badM=0,miss=0,dup=0,zero=0,range=0;const seen=new Set();ROWS=[];
+ for(const l of lines.slice(1)){const c=l.split(sep).map(x=>x.replace(/"/g,'').trim());
+  const id=c[idx[0]],m=pm(c[idx[1]]),u=num(c[idx[2]]),d=num(c[idx[3]]),s=num(c[idx[4]]);
+  if(!id||!m){badM++;continue}
+  if([u,d,s].some(isNaN))miss++;if(u===0)zero++;if(s<0||s>5)range++;
+  const k=id+'|'+m;if(seen.has(k))dup++;seen.add(k);ROWS.push({id,m,u,d,s})}
+ QA={total:lines.length-1,used:ROWS.length,badM,miss,dup,zero,range};
+ if(!ROWS.length){alert('기준월 형식을 읽지 못했습니다. 예: Jan-25, 2025-01');return}
+ months=[...new Set(ROWS.map(r=>r.m))].sort();
+ const ids=[...new Set(ROWS.map(r=>r.id))].sort();QA.inst=ids.length;
+ $('#f1').innerHTML=$('#f2').innerHTML=months.map(m=>`<option>${m}</option>`).join('');
+ $('#f2').value=months[months.length-1];
+ $('#fi').innerHTML='<option value="">전체 기관</option>'+ids.map(i=>`<option>${i}</option>`).join('');
+ $('#app').classList.remove('hid');render();$('#app').scrollIntoView({behavior:'smooth'})}
+
+const sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:NaN;
+const med=a=>{if(!a.length)return NaN;const b=[...a].sort((x,y)=>x-y),n=b.length;return n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2};
+const sd=a=>{if(a.length<2)return NaN;const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1))};
+function corr(x,y){const p=x.map((v,i)=>[v,y[i]]).filter(q=>isFinite(q[0])&&isFinite(q[1]));if(p.length<3)return NaN;
+ const mx=mean(p.map(q=>q[0])),my=mean(p.map(q=>q[1]));let a=0,b=0,c=0;p.forEach(q=>{a+=(q[0]-mx)*(q[1]-my);b+=(q[0]-mx)**2;c+=(q[1]-my)**2});return a/Math.sqrt(b*c)}
+const wsat=r=>{const q=r.filter(x=>isFinite(x.s)&&isFinite(x.u)&&x.u>0);const w=sum(q.map(x=>x.u));return w?sum(q.map(x=>x.s*x.u))/w:NaN};
+const str=r=>isNaN(r)?'-':Math.abs(r)<.2?'거의 없음':Math.abs(r)<.4?'약함':Math.abs(r)<.7?'보통':'강함';
+const pct=(a,b)=>b?(a-b)/b*100:NaN;
+const dl=(v,d=1,u='%')=>isFinite(v)?`<span class="${v>=0?'up':'dn'}">${v>=0?'▲':'▼'} ${fmt(Math.abs(v),d)}${u}</span>`:'';
+
+function filt(){const a=$('#f1').value,b=$('#f2').value,i=$('#fi').value;return ROWS.filter(r=>r.m>=a&&r.m<=b&&(!i||r.id===i))}
+function byInst(rows){const g={};rows.forEach(r=>(g[r.id]=g[r.id]||[]).push(r));
+ return Object.entries(g).map(([id,a])=>({id,n:a.length,u:mean(a.map(x=>x.u).filter(isFinite)),d:mean(a.map(x=>x.d).filter(isFinite)),s:wsat(a),rows:a.sort((x,y)=>x.m<y.m?-1:1)}))}
+function byMonth(rows){const g={};rows.forEach(r=>(g[r.m]=g[r.m]||[]).push(r));
+ return Object.keys(g).sort().map(m=>{const a=g[m];return{m,U:sum(a.map(x=>x.u).filter(isFinite)),D:mean(a.map(x=>x.d).filter(isFinite)),S:wsat(a),n:a.length}})}
+
+function mk(id,cfg){if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),cfg)}
+function render(){
+ const rows=filt(),M=byMonth(rows),I=byInst(rows);if(!M.length){return}
+ const css=getComputedStyle(document.documentElement),col=n=>css.getPropertyValue(n).trim();
+ Chart.defaults.color=col('--mut');Chart.defaults.borderColor=col('--line');Chart.defaults.font.family='"IBM Plex Sans KR",sans-serif';
+ const last=M[M.length-1],prev=M[M.length-2],first=M[0];
+ // KPI
+ const k=[['총 이용자수 ('+last.m+')',fmt(last.U),prev&&dl(pct(last.U,prev.U))],['평균 일평균이용 ('+last.m+')',fmt(last.D,1),prev&&dl(pct(last.D,prev.D))],
+  ['이용자수 가중 만족도 ('+last.m+')',fmt(last.S,2),prev&&dl(last.S-prev.S,2,'점')],['분석 대상 기관 수',fmt(I.length),`${M.length}개월 · ${fmt(rows.length)}행`]];
+ $('#kpis').innerHTML=k.map(x=>`<div class="card kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="l">${x[2]?x[2]+(prev&&x[2].includes('▲')||x[2].includes('▼')?' 전월 대비':''):''}</div></div>`).join('');
+ // trend
+ mk('#c1',{data:{labels:M.map(x=>x.m),datasets:[{type:'bar',label:'총 이용자수',data:M.map(x=>x.U),backgroundColor:col('--a'),yAxisID:'y',order:2},{type:'line',label:'가중 만족도',data:M.map(x=>x.S),borderColor:col('--b'),backgroundColor:col('--b'),yAxisID:'y1',tension:.25,order:1}]},
+  options:{maintainAspectRatio:false,scales:{y:{beginAtZero:true},y1:{position:'right',grid:{drawOnChartArea:false}}}}});
+ mk('#c2',{type:'line',data:{labels:M.map(x=>x.m),datasets:[{label:'평균 일평균이용',data:M.map(x=>x.D),borderColor:col('--c'),backgroundColor:col('--c'),tension:.25}]},options:{maintainAspectRatio:false}});
+ // ranking
+ const key=$('#rm').value,nm={u:'평균 이용자수',d:'평균 일평균이용',s:'가중 만족도'}[key];
+ const sorted=I.filter(x=>isFinite(x[key])).sort((a,b)=>$('#ro').value==='top'?b[key]-a[key]:a[key]-b[key]).slice(0,10);
+ $('#rt').textContent=nm+' '+($('#ro').value==='top'?'상위':'하위')+' 10 기관';
+ mk('#c3',{type:'bar',data:{labels:sorted.map(x=>x.id),datasets:[{label:nm,data:sorted.map(x=>x[key]),backgroundColor:col('--c')}]},options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false}}}});
+ const mx=Math.max(...I.map(x=>x.d).filter(isFinite),1);
+ mk('#c4',{type:'bubble',data:{datasets:[{label:'기관',data:I.filter(x=>isFinite(x.u)&&isFinite(x.s)).map(x=>({x:x.u,y:x.s,r:3+8*(x.d||0)/mx,id:x.id})),backgroundColor:col('--a')+'99',borderColor:col('--a')}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.raw.id}: 이용자 ${fmt(c.raw.x,1)}, 만족도 ${fmt(c.raw.y,2)}`}}},scales:{x:{title:{display:true,text:'평균 이용자수'}},y:{title:{display:true,text:'만족도'}}}}});
+ // correlations
+ const ok=rows.filter(r=>isFinite(r.u)&&isFinite(r.d)&&isFinite(r.s)),V=k=>ok.map(r=>r[k]);
+ const inten=ok.map(r=>r.u>0?r.d/r.u:NaN);
+ const cs=[['이용자수 ↔ 만족도 (기관×월)',corr(V('u'),V('s'))],['일평균이용 ↔ 만족도 (기관×월)',corr(V('d'),V('s'))],['이용자수 ↔ 일평균이용 (기관×월)',corr(V('u'),V('d'))],['1인당 이용강도 ↔ 만족도 (기관×월)',corr(inten,V('s'))],['평균 이용자수 ↔ 만족도 (기관 단위)',corr(I.map(x=>x.u),I.map(x=>x.s))]];
+ $('#cor').innerHTML='<tr><th>관계</th><th>상관계수 r</th><th>강도</th></tr>'+cs.map(c=>`<tr><td>${c[0]}</td><td>${fmt(c[1],2)}</td><td><span class="tag">${str(c[1])}${c[1]<0&&Math.abs(c[1])>=.2?' (음)':c[1]>0&&Math.abs(c[1])>=.2?' (양)':''}</span></td></tr>`).join('');
+ // stats
+ const S=[['이용자수','u'],['일평균이용','d'],['만족도','s']];
+ $('#st').innerHTML='<tr><th>지표</th><th>평균</th><th>중앙값</th><th>표준편차</th><th>최소</th><th>최대</th></tr>'+S.map(([n,k])=>{const a=rows.map(r=>r[k]).filter(isFinite);return `<tr><td>${n}</td><td>${fmt(mean(a),2)}</td><td>${fmt(med(a),2)}</td><td>${fmt(sd(a),2)}</td><td>${fmt(Math.min(...a),1)}</td><td>${fmt(Math.max(...a),1)}</td></tr>`}).join('');
+ // QA
+ const q=QA,full=months.length*q.inst,warn=(c,t)=>`<li>${c?'<b class="dn">'+t+'</b>':t}</li>`;
+ $('#qa').innerHTML=[`<li>전체 ${fmt(q.total)}행 중 ${fmt(q.used)}행 사용 · 기관 ${fmt(q.inst)}곳 · ${months[0]} ~ ${months[months.length-1]} (${months.length}개월)</li>`,
+  warn(q.miss,`결측·숫자 아님: ${q.miss}행`),warn(q.dup,`기관+월 중복: ${q.dup}행`),warn(q.badM,`월 형식 오류로 제외: ${q.badM}행`),warn(q.zero,`이용자수 0: ${q.zero}행`),warn(q.range,`만족도 0~5 범위 밖: ${q.range}행`),
+  `<li>기관×월 채움률: ${fmt(q.used/full*100,1)}% (${fmt(q.used)} / ${fmt(full)})</li>`].join('');
+ insights({rows,M,I,cs,first,last,prev});
+}
+
+function insights({rows,M,I,cs,first,last,prev}){
+ const L=[],add=(h,t)=>L.push(`<li><b>${h}</b> ${t}</li>`);
+ const IS=[...I].sort((a,b)=>b.u-a.u),top=Math.max(1,Math.round(IS.length*.2)),share=sum(IS.slice(0,top).map(x=>x.u))/sum(IS.map(x=>x.u))*100;
+ if(I.length>=5)add('규모 쏠림:',`상위 20% 기관(${top}곳)이 평균 이용자수의 ${fmt(share,0)}%를 차지합니다. ${share>=50?'소수 기관에 이용이 집중되어 있어, 이 기관들의 변동이 전체 지표를 크게 좌우합니다.':'특정 기관에 크게 쏠리지 않고 비교적 고르게 분포합니다.'}`);
+ if(M.length>=2){const g=pct(last.U,first.U),ds=last.S-first.S,pk=[...M].sort((a,b)=>b.U-a.U)[0],lo=[...M].sort((a,b)=>a.U-b.U)[0];
+  add('추이:',`${first.m}에서 ${last.m}까지 총 이용자수는 ${fmt(g,1)}% ${g>=0?'증가':'감소'}했고, 가중 만족도는 ${fmt(Math.abs(ds),2)}점 ${ds>=0?'상승':'하락'}했습니다. 이용자수가 가장 많은 달은 ${pk.m}(${fmt(pk.U)}), 가장 적은 달은 ${lo.m}(${fmt(lo.U)})입니다.`);
+  const cv=sd(M.map(x=>x.U))/mean(M.map(x=>x.U))*100;add('변동성:',`월별 총 이용자수의 변동계수는 ${fmt(cv,1)}%로 ${cv<10?'안정적인':cv<25?'어느 정도 오르내리는':'변동이 큰'} 흐름입니다. ${M.length<13?'관측 기간이 1년 미만이라 계절성과 전년 대비 판단은 어렵습니다.':'1년 이상 데이터라 같은 달끼리 비교해 계절성을 확인할 수 있습니다.'}`)}
+ const r1=cs[0][1],r2=cs[1][1];
+ if(isFinite(r1))add('규모와 만족도:',`이용자수와 만족도의 상관은 r=${fmt(r1,2)}(${str(r1)})입니다. ${Math.abs(r1)<.2?'기관 규모가 커도 만족도가 눈에 띄게 달라지지 않습니다.':r1<0?'이용자가 많은 기관일수록 만족도가 낮은 경향으로, 혼잡 가능성을 점검해볼 만합니다.':'이용자가 많은 기관일수록 만족도가 높은 경향입니다.'}`);
+ if(isFinite(r2))add('이용 강도와 만족도:',`일평균이용과 만족도의 상관은 r=${fmt(r2,2)}(${str(r2)})입니다. ${Math.abs(r2)>=.2?(r2>0?'자주 이용하는 기관일수록 만족도가 높은 편입니다.':'이용이 잦은 기관일수록 만족도가 낮은 편입니다.'):'이용 빈도가 만족도를 설명하는 힘은 크지 않습니다.'}`);
+ const sv=I.filter(x=>isFinite(x.s));if(sv.length>=5){const lo=[...sv].sort((a,b)=>a.s-b.s).slice(0,3);add('만족도 하위 기관:',`${lo.map(x=>`${x.id}(${fmt(x.s,2)})`).join(', ')}. 전체 기관 평균 ${fmt(mean(sv.map(x=>x.s)),2)}보다 낮아 우선 확인이 필요합니다.`)}
+ const gr=I.filter(x=>x.rows.length>=2&&x.rows[0].u>0&&isFinite(x.rows[0].u)&&isFinite(x.rows[x.rows.length-1].u)).map(x=>({id:x.id,g:pct(x.rows[x.rows.length-1].u,x.rows[0].u)})).sort((a,b)=>b.g-a.g);
+ if(gr.length>=6)add('성장·감소 기관:',`기간 중 이용자수가 가장 늘어난 기관은 ${gr.slice(0,3).map(x=>`${x.id}(+${fmt(x.g,0)}%)`).join(', ')}, 가장 줄어든 기관은 ${gr.slice(-3).reverse().map(x=>`${x.id}(${fmt(x.g,0)}%)`).join(', ')}입니다.`);
+ const u=rows.map(r=>r.u).filter(isFinite),mu=mean(u),su=sd(u),out=rows.filter(r=>isFinite(r.u)&&Math.abs(r.u-mu)>3*su);
+ if(out.length)add('이상치:',`이용자수가 평균에서 3표준편차 이상 벗어난 관측이 ${out.length}건 있습니다(예: ${out.slice(0,3).map(r=>r.id+' '+r.m).join(', ')}). 입력 오류인지 실제 급증인지 확인하세요.`);
+ $('#ins').innerHTML=L.join('')||'<li>해석할 데이터가 부족합니다.</li>'}
+
+// events
+['f1','f2','fi','rm','ro'].forEach(i=>$('#'+i).addEventListener('change',()=>{if(i==='f1'&&$('#f1').value>$('#f2').value)$('#f2').value=$('#f1').value;if(i==='f2'&&$('#f2').value<$('#f1').value)$('#f1').value=$('#f2').value;render()}));
+const rd=f=>{const r=new FileReader();r.onload=()=>load(r.result);r.readAsText(f,'utf-8')};
+$('#file').addEventListener('change',e=>e.target.files[0]&&rd(e.target.files[0]));
+const dr=$('#drop');['dragover','dragenter'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.remove('on')}));
+dr.addEventListener('drop',e=>e.dataTransfer.files[0]&&rd(e.dataTransfer.files[0]));
+$('#sample').addEventListener('click',()=>{let s=7,rnd=()=>(s=(s*16807)%2147483647)/2147483647,o=['기관코드,기준월,이용자수,일평균이용,만족도'];
+ const mn=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ for(let i=1;i<=30;i++){const base=10+Math.round(rnd()*rnd()*140),q=3.2+rnd()*1.2-base/400;
+  for(let m=0;m<12;m++){const season=1+.25*Math.sin((m-2)/12*2*Math.PI),u=Math.max(1,Math.round(base*season*(0.9+rnd()*.2)*(1+m*.01))),d=(u*(.4+rnd()*.3)).toFixed(1),st=Math.min(5,Math.max(1,q+(rnd()-.5)*.5)).toFixed(1);
+   o.push(`A${String(i*3).padStart(4,'0')},${mn[m]}-25,${u},${d},${st}`)}}
+ load(o.join('\n'))});
+</script>
+</body>
+</html>
